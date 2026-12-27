@@ -1,0 +1,46 @@
+name: PolyRunner CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Check Python syntax
+        run: python -m py_compile server1.py
+
+      - name: Validate JSON and Lua presence
+        shell: bash
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          for path in Path(".").rglob("*.json"):
+              with path.open("r", encoding="utf-8") as handle:
+                  json.load(handle)
+
+          required = [
+              "roblox/InstallPolyRunner.server.lua",
+              "server1.py",
+              "Dockerfile",
+              "requirements.txt",
+              "README.md",
+          ]
+          missing = [path for path in required if not Path(path).is_file()]
+          if missing:
+              raise SystemExit("Missing required files: " + ", ".join(missing))
+
+          lua = Path("roblox/InstallPolyRunner.server.lua").read_text(encoding="utf-8")
+          for marker in ("GrowRequest", "READ-ME", "scale.cpp", "GrowGui", "GrowClient", "PolyRunner"):
+              if marker not in lua:
+                  raise SystemExit("Missing Lua installer marker: " + marker)
+          print("JSON and Lua validation passed")
+          PY
